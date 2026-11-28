@@ -233,6 +233,25 @@ test('legacy unlabelled summaries remain full-experience and baselines stay sepa
   assert.match((await read()).markdown, /\| Homepage metrics \| — \| — \|/);
 });
 
+test('Pulse distinguishes missing reviewed references from incompatible or otherwise unavailable evidence', async () => {
+  const files = performanceFiles();
+  const comparison = files['performance-comparison.json'];
+  for (const [reason, expected] of [
+    ['No reviewed successful main reference is available for the full-experience context; absolute budgets remain active.', 'pending'],
+    ['No complete reviewed successful main reference is available for the full-experience context.', 'pending'],
+    ['The reviewed fixed reference uses a different measurement context.', 'incompatible'],
+    ['The reviewed fixed reference uses a different tool or runner environment.', 'incompatible'],
+    ['The reviewed fixed reference is incompatible with the current tool or runner environment.', 'incompatible'],
+    ['Reference file could not be read.', 'unavailable']
+  ]) {
+    comparison.fixedReference = { available: false, reason };
+    const pulse = await fixture({
+      needs: { [performanceJob]: job() }, artifacts: { [performanceArtifact]: files }
+    }).pulse();
+    assert.match(pulse.markdown, new RegExp(`Fixed reference: ${expected}; rolling baseline: available 28/28`));
+  }
+});
+
 test('confirmed performance defects survive a green job and their actionable evidence appears once', async () => {
   const policy = { status: 'failed', confirmedViolations: [{
     route: '/origin/', formFactor: 'mobile', metric: 'largest-contentful-paint',

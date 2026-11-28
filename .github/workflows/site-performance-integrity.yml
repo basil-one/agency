@@ -94,7 +94,7 @@ jobs:
         run: npx playwright install --with-deps --no-shell chromium
       - name: Load prior daily-main summaries
         id: history
-        if: steps.classify.outcome == 'failure' || steps.classify.outputs.skip_measurement != 'true'
+        if: env.PERFORMANCE_CONTEXT == 'full-experience'
         run: node scripts/site/compare_performance.mjs --load-history
         env:
           GITHUB_TOKEN: ${{ github.token }}

@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 import {
   buildComparison,
@@ -7,7 +11,9 @@ import {
   loadDailyHistory,
   referenceIsReady
 } from '../../scripts/site/compare_performance.mjs';
-import { finalizePerformanceAssessment } from '../../scripts/site/performance_policy.mjs';
+import { analyticsBlockPatterns, finalizePerformanceAssessment } from '../../scripts/site/performance_policy.mjs';
+
+const sourceSha = 'a'.repeat(40);
 
 const metricKeys = [
   'first-contentful-paint',
@@ -33,7 +39,7 @@ function makeSummary({
     source: {
       eventName,
       branch,
-      sha: 'abc123',
+      sha: sourceSha,
       runId: '123',
       runUrl: 'https://github.com/basil-one/agency/actions/runs/123'
     },
@@ -91,7 +97,7 @@ function makeRun(id, created_at) {
     created_at,
     event: 'schedule',
     head_branch: 'main',
-    head_sha: 'abc123',
+    head_sha: sourceSha,
     status: 'completed'
   };
 }
@@ -100,6 +106,10 @@ test('requires a complete four-route, three-run summary', () => {
   const summary = makeSummary();
   assert.equal(isCompleteSummary(summary), true);
   assert.equal(referenceIsReady(summary), true);
+  assert.equal(referenceIsReady(makeSummary({ measurementContext: 'pr-controlled' })), false);
+  for (const key of ['sha', 'runId', 'runUrl']) {
+    assert.equal(referenceIsReady({ ...summary, source: { ...summary.source, [key]: undefined } }), false, key);
+  }
   assert.equal(isCompleteSummary({ ...summary, coverage: { ...summary.coverage, measurementCount: 8 } }), false);
   assert.equal(referenceIsReady(makeSummary({ eventName: 'pull_request', branch: 'copilot/change' })), false);
 });
@@ -170,6 +180,8 @@ test('separates controlled measurements from full-experience references and hist
   assert.equal(comparison.fixedReference.available, false);
   assert.match(comparison.fixedReference.reason, /different measurement context/);
   assert.equal(comparison.history.availableDailySamples, 0);
+  assert.equal(comparison.history.status, 'unavailable');
+  assert.equal(comparison.history.reason, 'Rolling history uses full-experience scheduled-main runs.');
   assert.equal(comparison.deltasAvailable, false);
   assert.equal(comparison.policy.referenceAvailable, false);
   assert.ok(comparison.conditions.includes('measurement context differs'));
@@ -377,7 +389,7 @@ test('preserves legacy scheduled and new orchestrated Lighthouse history provena
     id: '123',
     event: 'schedule',
     head_branch: 'main',
-    head_sha: 'abc123',
+    head_sha: sourceSha,
     status: 'completed',
     conclusion: 'success'
   };
@@ -422,6 +434,19 @@ test('preserves legacy scheduled and new orchestrated Lighthouse history provena
     ),
     false
   );
+});
+
+test('daily history rejects controlled and wrong or missing revision provenance', () => {
+  const summary = makeSummary();
+  delete summary.conditions.measurementContext;
+  const run = { ...makeRun(123), conclusion: 'success' };
+  assert.equal(isDailyPerformanceEvidence(summary, run, 'performance-integrity.yml'), true);
+  assert.equal(isDailyPerformanceEvidence(makeSummary({ measurementContext: 'pr-controlled' }),
+    run, 'site-performance-integrity.yml'), false);
+  for (const sha of ['b'.repeat(40), undefined]) {
+    assert.equal(isDailyPerformanceEvidence({ ...summary, source: { ...summary.source, sha } },
+      run, 'site-performance-integrity.yml'), false);
+  }
 });
 
 test('history loads prior standalone runs and successful performance jobs from orchestrated runs', async () => {
@@ -599,4 +624,78 @@ test('does not compare with history collected under different tools', () => {
   assert.match(lines.join('\n'), /0\/28 compatible successful daily-main runs\)/);
   assert.equal(comparison.history.provenance.length, 0);
   assert.equal(comparison.comparisons[0].rollingBaseline, null);
+});
+
+test('comparison CLI rejects the wrong context or incompatible confirmation evidence', () => {
+  const script = resolve('scripts/site/compare_performance.mjs');
+  const directory = mkdtempSync(join(tmpdir(), 'agency-performance-context-'));
+  try {
+    const context = 'pr-controlled';
+    const initial = makeSummary({ measurementContext: context, eventName: 'pull_request', branch: 'review', lcp: 1_000 });
+    initial.conditions = {
+      measurementContext: context,
+      site: 'Jekyll production build served locally',
+      mobile: 'Lighthouse default mobile configuration',
+      desktop: 'Lighthouse desktop preset',
+      labOnly: true,
+      analyticsCollectionBlocked: true,
+      externalAnalyticsScriptsBlocked: true,
+      analyticsBlockedUrlPatterns: analyticsBlockPatterns(context)
+    };
+    const target = initial.results[0];
+    target.values['largest-contentful-paint'] = 3_010;
+    const confirmation = {
+      ...initial,
+      coverage: { runCount: 3, routeProfiles: 1, measurementCount: 3 },
+      results: [{ ...target, values: { ...target.values, 'largest-contentful-paint': 900 } }]
+    };
+    for (const path of ['initial', 'confirmation']) mkdirSync(join(directory, path));
+    const writeJson = (path, data) => writeFileSync(join(directory, path), JSON.stringify(data));
+    const comparisonPath = 'initial/performance-comparison.json';
+    const readComparison = () => JSON.parse(readFileSync(join(directory, comparisonPath), 'utf8'));
+    const compare = (selected, ...flags) => spawnSync(process.execPath, [script, ...flags], {
+      cwd: directory,
+      encoding: 'utf8',
+      env: {
+        ...process.env, GITHUB_OUTPUT: '',
+        PERFORMANCE_CONTEXT: selected, PERFORMANCE_REPORT_DIR: join(directory, 'initial'),
+        PERFORMANCE_HISTORY_PATH: join(directory, 'unavailable-history.json'),
+        PERFORMANCE_REFERENCE_PATH: join(directory, 'unavailable-reference.json'),
+        PERFORMANCE_CONFIRMATION_REPORT_DIR: join(directory, 'confirmation')
+      }
+    });
+
+    writeJson('initial/performance-summary.json', initial);
+    const mismatched = compare('full-experience');
+    assert.equal(mismatched.status, 1);
+    assert.match(mismatched.stderr, /selected measurement context/);
+    const measured = compare(context);
+    assert.equal(measured.status, 0, measured.stderr);
+    const comparison = readComparison();
+    assert.equal(comparison.policy.status, 'confirmation-required');
+
+    writeJson(comparisonPath, { ...comparison, measurementContext: 'full-experience' });
+    assert.equal(compare(context, '--finalize').status, 1);
+    writeJson(comparisonPath, comparison);
+    for (const [evidence, reason] of [
+      [{ source: { ...confirmation.source, branch: 'other' } }, /different or incomplete event, branch, revision, or run/],
+      [{ source: { ...confirmation.source, runId: undefined } }, /different or incomplete event, branch, revision, or run/],
+      [{ conditions: { ...confirmation.conditions, measurementContext: 'full-experience' } }, /context differs/],
+      [{ conditions: { ...confirmation.conditions, analyticsBlockedUrlPatterns: undefined } }, /analytics block settings/],
+      [{ conditions: { ...confirmation.conditions, analyticsBlockedUrlPatterns: analyticsBlockPatterns('full-experience') } }, /analytics block settings/]
+    ]) {
+      writeJson('confirmation/performance-summary.json', { ...confirmation, ...evidence });
+      const rejected = compare(context, '--finalize');
+      assert.equal(rejected.status, 1, rejected.stderr);
+      assert.equal(readComparison().policy.status, 'incomplete');
+      assert.match(readComparison().policy.confirmationReason, reason);
+    }
+
+    writeJson('confirmation/performance-summary.json', confirmation);
+    const confirmed = compare(context, '--finalize');
+    assert.equal(confirmed.status, 0, confirmed.stderr);
+    assert.equal(readComparison().policy.status, 'passed');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

@@ -78,17 +78,17 @@ function performancePolicyResult(result, policy) {
     : result;
 }
 
+function fixedReferenceState(fixed) {
+  if (fixed?.available === true) return 'available';
+  if (fixed?.available !== false) return 'unknown';
+  const reason = typeof fixed.reason === 'string' ? fixed.reason : '';
+  if (/different measurement context|different tool or runner environment|incompatible with the current tool or runner environment/i.test(reason)) return 'incompatible';
+  if (/no (?:versioned successful|(?:complete )?reviewed successful) main reference/i.test(reason)) return 'pending';
+  return 'unavailable';
+}
+
 function describePerformanceComparison(comparison) {
-  const fixed = comparison.fixedReference;
-  const fixedState = fixed?.available === true
-    ? 'available'
-    : typeof fixed?.reason !== 'string'
-      ? 'unknown'
-      : /different tool|runner environment/i.test(fixed.reason)
-        ? 'incompatible'
-        : /no (?:versioned successful|complete reviewed successful) main reference/i.test(fixed.reason)
-          ? 'pending'
-          : 'unknown';
+  const fixedState = fixedReferenceState(comparison.fixedReference);
   const rollingState = rollingBaselineState(comparison.history ?? {});
   return `Fixed reference: ${fixedState}; rolling baseline: ${rollingState}`;
 }

@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { renderPerformanceSummary } from '../../scripts/site/render_performance_summary.mjs';
 
+const sourceSha = 'a'.repeat(40);
 const routes = ['/', '/know-your-patterns/', '/reflections/', '/reflections/example/'];
 const metrics = [
   'first-contentful-paint',
@@ -14,9 +18,13 @@ const metrics = [
 
 function makeSummary() {
   return {
+    schemaVersion: 1,
     complete: true,
     capturedAt: '2026-11-16T17:00:00.000Z',
-    source: { sha: 'abc123', runUrl: 'https://github.com/basil-one/agency/actions/runs/99' },
+    source: {
+      eventName: 'pull_request', branch: 'copilot/change', sha: sourceSha, runId: '99',
+      runUrl: 'https://github.com/basil-one/agency/actions/runs/99'
+    },
     coverage: { routeCount: 4, runCount: 3, measurementCount: 24 },
     timing: { measurementSeconds: 264.1 },
     environment: {
@@ -65,6 +73,7 @@ function makeSummary() {
 function makeComparison({ available = false, historyStatus = 'collecting_history' } = {}) {
   const summary = makeSummary();
   return {
+    measurementContext: 'full-experience',
     deltasAvailable: available,
     policy: {
       status: 'passed',
@@ -97,6 +106,7 @@ function makeInputs(overrides = {}) {
     comparison: makeComparison(),
     jobStatus: 'success',
     eventName: 'pull_request',
+    sourceSha,
     ref: 'copilot/change',
     measurementContext: 'full-experience',
     runUrl: 'https://github.com/basil-one/agency/actions/runs/99',
@@ -148,7 +158,7 @@ test('renders controlled context explicitly without implying external analytics 
     '*google-analytics.com/*',
     '*doubleclick.net/*'
   ];
-  const report = renderPerformanceSummary(makeInputs({ summary }));
+  const report = renderPerformanceSummary(makeInputs({ summary, measurementContext: 'pr-controlled' }));
 
   assert.match(report, /Measurement context: \*\*pr-controlled\*\*/);
   assert.match(report, /context: pr-controlled; mobile: Lighthouse default mobile configuration; desktop: Lighthouse desktop preset; external analytics scripts blocked: yes; Analytics URL patterns blocked: .*googletagmanager\.com/);
@@ -158,13 +168,15 @@ test('reports an unavailable controlled reference without relative deltas or wea
   const summary = makeSummary();
   summary.conditions.measurementContext = 'pr-controlled';
   const comparison = makeComparison();
+  comparison.measurementContext = 'pr-controlled';
   comparison.fixedReference.reason =
     'No reviewed successful main reference is available for the pr-controlled context; absolute budgets remain active.';
   comparison.policy.referenceReason =
     'No reviewed successful main reference is available for the pr-controlled context; absolute budgets remain active.';
   const report = renderPerformanceSummary(makeInputs({
     summary,
-    comparison
+    comparison,
+    measurementContext: 'pr-controlled'
   }));
 
   assert.match(report, /pending controlled reference review; absolute budgets remain active/);
@@ -182,6 +194,7 @@ test('offers controlled measurement only as an explicit manual option and defaul
   assert.match(workflow, /workflow_dispatch:\n    inputs:\n      measurement_context:[\s\S]*?default: full-experience[\s\S]*?options:\n          - full-experience\n          - pr-controlled/);
   assert.match(workflow, /github\.event_name == 'pull_request' && 'pr-controlled'/);
   assert.match(workflow, /site-performance-reference-controlled\.json/);
+  assert.match(workflow, /id: history\n        if: env\.PERFORMANCE_CONTEXT == 'full-experience'\n        run: node scripts\/site\/compare_performance\.mjs --load-history/);
 });
 
 test('reports pending fixed anchor and collecting rolling history without an empty comparison table', () => {
@@ -333,4 +346,58 @@ test('reports measurement failure and incomplete setup without fabricated counts
   assert.match(report, /performance tests failed/);
   assert.doesNotMatch(report, /24\/24 Lighthouse samples/);
   assert.doesNotMatch(report, /artifacts\/[12]/);
+});
+
+test('a successful measurement step cannot vouch for incomplete or mismatched evidence', () => {
+  const summary = makeSummary();
+  const comparison = makeComparison();
+  for (const overrides of [
+    { summary: { ...summary, results: summary.results.slice(1) } },
+    { sourceSha: 'b'.repeat(40) },
+    { measurementContext: 'pr-controlled' },
+    { runUrl: 'https://github.com/basil-one/agency/actions/runs/90' }
+  ]) {
+    const report = renderPerformanceSummary(makeInputs(overrides));
+    assert.match(report, /Complete sample count: \*\*unavailable\*\*/);
+    assert.doesNotMatch(report, /24\/24 Lighthouse samples|\*\*Passed:\*\*/);
+  }
+  const wrongComparison = renderPerformanceSummary(makeInputs({
+    comparison: { ...comparison, measurementContext: 'pr-controlled' }
+  }));
+  assert.match(wrongComparison, /24\/24 Lighthouse samples/);
+  assert.doesNotMatch(wrongComparison, /safeguard passed|\*\*Passed:\*\*/);
+});
+
+test('the summary CLI links confirmation reports only after a successful upload', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'agency-performance-summary-'));
+  try {
+    const inputs = makeInputs();
+    const comparison = inputs.comparison;
+    comparison.policy.status = 'incomplete';
+    comparison.policy.confirmationReason = 'One repeat sample is missing.';
+    writeFileSync(join(directory, 'performance-summary.json'), JSON.stringify(inputs.summary));
+    writeFileSync(join(directory, 'performance-comparison.json'), JSON.stringify(comparison));
+    const url = `${inputs.runUrl}/artifacts/3`;
+    for (const outcome of ['success', 'failure']) {
+      const result = spawnSync(process.execPath, [resolve('scripts/site/render_performance_summary.mjs')], {
+        encoding: 'utf8',
+        env: {
+          ...process.env, GITHUB_STEP_SUMMARY: '',
+          PERFORMANCE_REPORT_DIR: directory, PERFORMANCE_CONTEXT: inputs.measurementContext,
+          GITHUB_SHA: sourceSha, RUN_URL: inputs.runUrl, STEP_MEASURE: 'success',
+          TRIGGER_NAME: inputs.eventName, TRIGGER_REF: inputs.ref,
+          STEP_CONFIRMATION_REPORTS: outcome, CONFIRMATION_REPORTS_URL: url
+        }
+      });
+      assert.equal(result.status, 0, result.stderr);
+      if (outcome === 'success') {
+        assert.ok(result.stdout.includes(`[Three-run confirmation reports](${url})`));
+      } else {
+        assert.match(result.stdout, /Confirmation reports unavailable \(failure\)/);
+        assert.ok(!result.stdout.includes(url));
+      }
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
