@@ -201,6 +201,12 @@ function loadMetric(report, key) {
   return value;
 }
 
+export function assertLighthouseBlockPatterns(report, blockedUrlPatterns, route) {
+  if (JSON.stringify(report.configSettings?.blockedUrlPatterns) !== JSON.stringify(blockedUrlPatterns)) {
+    throw new Error(`Lighthouse report for ${route} has unexpected analytics block settings.`);
+  }
+}
+
 export function buildLighthouseArgs({ url, outputPath, formFactor, measurementContext }) {
   if (!['mobile', 'desktop'].includes(formFactor)) {
     throw new Error(`Unknown Lighthouse form factor: ${formFactor}.`);
@@ -338,6 +344,7 @@ async function main() {
         if (report.lighthouseVersion === undefined) {
           throw new Error(`Lighthouse report for ${route} did not include its version.`);
         }
+        assertLighthouseBlockPatterns(report, blockedUrlPatterns, route);
         if (run === 1) {
           recordLoadedAssets(report, origin, loadedAssets);
           recordExternalScriptObservations(report, origin, externalScriptObservations);

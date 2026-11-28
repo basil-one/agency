@@ -1,6 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isCompleteSummary, measurementContext as summaryMeasurementContext } from './compare_performance.mjs';
+import { performanceMeasurementContexts } from './performance_policy.mjs';
 
 const metrics = [
   ['first-contentful-paint', 'FCP'],
@@ -208,8 +210,8 @@ function technicalDetails(summary, comparison, inputs) {
     '### Reported route/profile metrics',
     ''
   ];
-  if (summary?.results?.length) {
-    if (summary.complete !== true) lines.push('Partial measurement data only; the full route/profile set was not completed.', '');
+  if (Array.isArray(summary?.results) && summary.results.length) {
+    if (!isCompleteSummary(summary)) lines.push('Partial measurement data only; the full route/profile set was not completed.', '');
     lines.push(
       '| Page | Profile | FCP | LCP | Speed Index | TBT | CLS |',
       '| --- | --- | ---: | ---: | ---: | ---: | ---: |'
@@ -287,7 +289,6 @@ function technicalDetails(summary, comparison, inputs) {
 
 function renderPerformanceSummary(inputs) {
   const summary = inputs.summary;
-  const comparison = inputs.comparison;
   const skipped = inputs.skip?.measurement === true;
   const measure = statusOf(inputs, 'measure');
   const job = inputs.jobStatus ?? 'unknown';
@@ -311,11 +312,16 @@ function renderPerformanceSummary(inputs) {
     return lines.join('\n');
   }
 
-  const complete = measure === 'success' &&
-    summary?.complete === true &&
-    summary.coverage?.routeCount === 4 &&
-    summary.coverage?.runCount === 3 &&
-    summary.coverage?.measurementCount === 24;
+  const capturedContext = summaryMeasurementContext(summary);
+  const hasCurrentEvidence = isCompleteSummary(summary) &&
+    (!inputs.measurementContext || inputs.measurementContext === capturedContext) &&
+    (!inputs.sourceSha || inputs.sourceSha === summary.source.sha) &&
+    (!inputs.eventName || inputs.eventName === summary.source.eventName) &&
+    (!inputs.ref || inputs.ref === summary.source.branch) &&
+    (!inputs.runUrl || inputs.runUrl === summary.source.runUrl);
+  const complete = measure === 'success' && hasCurrentEvidence;
+  const { measurementContext: comparisonContext = performanceMeasurementContexts.full } = inputs.comparison ?? {};
+  const comparison = hasCurrentEvidence && comparisonContext === capturedContext ? inputs.comparison : undefined;
   const measurementFailed = measure === 'failure';
   const policyStatus = comparison?.policy?.status;
   const statusText = complete
@@ -331,9 +337,10 @@ function renderPerformanceSummary(inputs) {
     : '- No complete measurement or safeguard pass is reported. Partial output and missing confirmation evidence are not treated as clean.',
     `- Run: \`${inputs.eventName ?? 'unknown'}\` on ref \`${inputs.ref ?? 'unknown'}\`; job status: ${job}.`
   );
-  const measurementContext = summary?.conditions?.measurementContext ?? inputs.measurementContext;
-  if (measurementContext) {
-    lines.push(`- Measurement context: **${measurementContext}**; only same-context references and history are eligible for comparison.`);
+  const context = complete ? capturedContext : inputs.measurementContext;
+  if (context) {
+    const label = complete ? 'Measurement context' : 'Selected measurement context';
+    lines.push(`- ${label}: **${context}**; only same-context references and history are eligible for comparison.`);
   }
   if (complete) {
     lines.push(`- Coverage: ${summary.coverage.routeCount} generated routes × mobile/desktop × ${summary.coverage.runCount} runs.`);
@@ -399,6 +406,7 @@ function main() {
     jobStatus: process.env.JOB_STATUS,
     eventName: process.env.TRIGGER_NAME,
     ref: process.env.TRIGGER_REF,
+    sourceSha: process.env.GITHUB_SHA,
     measurementContext: process.env.PERFORMANCE_CONTEXT,
     runUrl: process.env.RUN_URL,
     skip: {
@@ -407,6 +415,10 @@ function main() {
       paths: changedPaths
     },
     reports: { outcome: process.env.REPORTS_OUTCOME, url: process.env.REPORTS_URL },
+    confirmationReports: {
+      outcome: process.env.STEP_CONFIRMATION_REPORTS,
+      url: process.env.CONFIRMATION_REPORTS_URL
+    },
     machineArtifact: {
       outcome: process.env.SUMMARY_OUTCOME,
       url: process.env.SUMMARY_URL,

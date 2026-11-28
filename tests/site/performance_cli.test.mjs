@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getFlags } from 'lighthouse/cli/cli-flags.js';
-import { buildLighthouseArgs } from '../../scripts/site/measure_performance.mjs';
+import { assertLighthouseBlockPatterns, buildLighthouseArgs } from '../../scripts/site/measure_performance.mjs';
 import { analyticsBlockPatterns } from '../../scripts/site/performance_policy.mjs';
 
 function parsedArgs(formFactor, measurementContext) {
@@ -53,4 +53,15 @@ test('rejects unknown form factors and measurement contexts before Lighthouse ru
     }),
     /Unknown performance measurement context/
   );
+});
+
+test('requires the effective Lighthouse report block settings, including every selected pattern', () => {
+  for (const context of ['full-experience', 'pr-controlled']) {
+    const patterns = analyticsBlockPatterns(context);
+    assertLighthouseBlockPatterns({ configSettings: { blockedUrlPatterns: patterns } }, patterns, '/');
+    assert.throws(() => assertLighthouseBlockPatterns({}, patterns, '/'), /unexpected analytics block settings/);
+    assert.throws(() => assertLighthouseBlockPatterns({
+      configSettings: { blockedUrlPatterns: patterns.slice(1) }
+    }, patterns, '/'), /unexpected analytics block settings/);
+  }
 });

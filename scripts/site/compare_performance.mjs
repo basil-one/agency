@@ -9,8 +9,11 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
+  analyticsBlockPatterns,
   assessPerformance,
-  finalizePerformanceAssessment
+  finalizePerformanceAssessment,
+  performanceMeasurementContexts,
+  resolveMeasurementContext
 } from './performance_policy.mjs';
 
 const apiVersion = '2022-11-28';
@@ -58,7 +61,10 @@ function getResults(summary) {
 }
 
 function isCompleteSummary(summary) {
-  if (summary?.schemaVersion !== 1 || summary.complete !== true || !Array.isArray(summary.results)) {
+  if (
+    summary?.schemaVersion !== 1 || summary.complete !== true || !Array.isArray(summary.results) ||
+    !Object.values(performanceMeasurementContexts).includes(measurementContext(summary))
+  ) {
     return false;
   }
   const slots = new Set(summary.results.map((result) => `${result.route}\u0000${result.formFactor}`));
@@ -73,18 +79,23 @@ function isCompleteSummary(summary) {
     result.route &&
     ['mobile', 'desktop'].includes(result.formFactor) &&
     metrics.every(([key]) => Number.isFinite(result.values?.[key]))
-  ) &&
-    typeof summary.source?.sha === 'string' &&
-    Boolean(summary.source.sha) &&
-    Boolean(summary.source.runId) &&
-    Boolean(summary.source.runUrl);
+  ) && hasRunProvenance(summary.source);
+}
+
+function hasRunProvenance(source) {
+  return ['eventName', 'branch', 'runUrl'].every((key) =>
+    typeof source?.[key] === 'string' && source[key].trim()) &&
+    typeof source.sha === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(source.sha) &&
+    (typeof source.runId === 'string' && Boolean(source.runId.trim()) ||
+      Number.isSafeInteger(source.runId) && source.runId > 0);
 }
 
 function referenceIsReady(reference) {
   return isCompleteSummary(reference) &&
-    reference.source?.branch === 'main' &&
-    ['schedule', 'workflow_dispatch'].includes(reference.source?.eventName) &&
-    Boolean(reference.source?.runUrl);
+    reference.source.branch === 'main' &&
+    (reference.source?.eventName === 'workflow_dispatch' ||
+      (reference.source?.eventName === 'schedule' &&
+        measurementContext(reference) === performanceMeasurementContexts.full));
 }
 
 function runtimeMajorMinor(key, value) {
@@ -114,7 +125,8 @@ function sameMeasurementEnvironment(current, baseline) {
 }
 
 function measurementContext(summary) {
-  return summary?.conditions?.measurementContext ?? 'full-experience';
+  const { measurementContext: context = performanceMeasurementContexts.full } = summary?.conditions ?? {};
+  return context;
 }
 
 async function githubRequest(path, token, fetchImpl = fetch, { notFoundIsEmpty = false } = {}) {
@@ -138,8 +150,10 @@ function isDailyPerformanceEvidence(summary, run, workflowFile, performanceJobSu
     run?.status !== 'completed' ||
     run.event !== 'schedule' ||
     run.head_branch !== 'main' ||
-    summary?.source?.eventName !== 'schedule' ||
+    !hasRunProvenance(summary?.source) ||
+    summary.source.eventName !== 'schedule' ||
     summary.source.branch !== 'main' ||
+    measurementContext(summary) !== performanceMeasurementContexts.full ||
     String(summary.source.runId) !== String(run.id) ||
     summary.source.sha !== run.head_sha
   ) {
@@ -356,9 +370,21 @@ function isCompleteConfirmationSummary(summary, profiles) {
 }
 
 function sameRunProvenance(current, confirmation) {
-  return ['eventName', 'branch', 'sha', 'runId'].every((key) =>
-    String(current.source?.[key] ?? '') === String(confirmation.source?.[key] ?? '')
-  );
+  return hasRunProvenance(current.source) && hasRunProvenance(confirmation.source) &&
+    ['eventName', 'branch', 'sha'].every((key) => current.source[key] === confirmation.source[key]) &&
+    String(current.source.runId) === String(confirmation.source.runId);
+}
+
+function sameMeasurementConditions(current, confirmation, context) {
+  const expectedPatterns = JSON.stringify(analyticsBlockPatterns(context));
+  return ['site', 'mobile', 'desktop'].every((key) =>
+    typeof current.conditions?.[key] === 'string' && current.conditions[key].trim() &&
+    current.conditions[key] === confirmation.conditions?.[key]) &&
+    [current, confirmation].every(({ conditions }) =>
+      conditions?.measurementContext === context && conditions.labOnly === true &&
+      conditions.analyticsCollectionBlocked === true &&
+      conditions.externalAnalyticsScriptsBlocked === (context === performanceMeasurementContexts.controlled) &&
+      JSON.stringify(conditions.analyticsBlockedUrlPatterns) === expectedPatterns);
 }
 
 function readComparison(reportDirectory) {
@@ -463,7 +489,10 @@ function getHistory() {
   return undefined;
 }
 
-function buildComparison(current, reference, history) {
+function buildComparison(current, reference, dailyHistory) {
+  const history = measurementContext(current) === performanceMeasurementContexts.full
+    ? dailyHistory
+    : { status: 'unavailable', reason: 'Rolling history uses full-experience scheduled-main runs.', summaries: [], skipped: [] };
   const compatibleHistory = history.summaries.filter((summary) =>
     sameMeasurementEnvironment(current, summary)
   );
@@ -660,8 +689,11 @@ async function main() {
   if (process.argv.includes('--finalize')) {
     const comparison = readComparison(reportDirectory);
     const current = getCurrentSummary(reportDirectory);
-    if (!comparison?.policy || !current) {
-      throw new Error('Performance policy evidence is unavailable; no pass can be inferred.');
+    const selectedContext = resolveMeasurementContext();
+    const { measurementContext: comparisonContext = performanceMeasurementContexts.full } = comparison ?? {};
+    if (!comparison?.policy || !current || measurementContext(current) !== selectedContext ||
+        comparisonContext !== selectedContext) {
+      throw new Error('Initial measurement or comparison evidence has incomplete or inconsistent source or context.');
     }
     let confirmation;
     let compatible = false;
@@ -674,9 +706,13 @@ async function main() {
     const targets = comparison.policy.confirmationProfiles ?? [];
     if (isCompleteConfirmationSummary(confirmation, targets)) {
       if (!sameRunProvenance(current, confirmation)) {
-        reason = 'Confirmation evidence came from a different event, branch, revision, or run.';
+        reason = 'Confirmation evidence came from a different or incomplete event, branch, revision, or run.';
+      } else if (measurementContext(confirmation) !== selectedContext) {
+        reason = 'Confirmation measurement context differs from the initial measurement.';
       } else if (!sameMeasurementEnvironment(current, confirmation)) {
-        reason = 'The measurement environment is incompatible with the initial evidence.';
+        reason = 'Confirmation measurement environment differs from the initial measurement.';
+      } else if (!sameMeasurementConditions(current, confirmation, selectedContext)) {
+        reason = 'Confirmation measurement conditions or analytics block settings are incomplete or inconsistent.';
       } else {
         compatible = true;
         reason = undefined;
@@ -698,10 +734,8 @@ async function main() {
 
   const summaryPath = join(reportDirectory, 'performance-summary.json');
   const summary = getCurrentSummary(reportDirectory);
-  if (!summary) {
-    const line = '- Baseline comparison unavailable: measurement did not produce a complete summary; inspect the measurement step and any partial JSON artifacts.';
-    process.stdout.write(`${line}\n`);
-    return;
+  if (!summary || measurementContext(summary) !== resolveMeasurementContext()) {
+    throw new Error('Baseline comparison requires a complete summary in the selected measurement context.');
   }
 
   const referencePath = resolve(
@@ -745,5 +779,6 @@ export {
   isCompleteSummary,
   isDailyPerformanceEvidence,
   loadDailyHistory,
+  measurementContext,
   referenceIsReady
 };
