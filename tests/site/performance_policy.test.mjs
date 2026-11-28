@@ -25,8 +25,9 @@ function result(route = '/', formFactor = 'mobile', values = {}) {
   };
 }
 
-function assess(results, referenceResults = [], referenceAvailable = false) {
+function assess(results, referenceResults = [], referenceAvailable = false, context = 'pr-controlled') {
   return assessPerformance(
+    context,
     results,
     referenceResults,
     referenceAvailable,
@@ -46,10 +47,40 @@ function confirmation(results) {
   };
 }
 
+test('uses the context-specific mobile TBT limit for both initial and fresh repeat samples', () => {
+  for (const [context, limit] of [['pr-controlled', 300], ['full-experience', 500]]) {
+    const at = result('/', 'mobile', { 'total-blocking-time': limit });
+    const over = result('/', 'mobile', { 'total-blocking-time': limit + 0.001 });
+    assert.equal(assess([at], [], false, context).status, 'passed');
+    const initial = assess([over], [], false, context);
+    assert.equal(initial.measurementContext, context);
+    assert.equal(initial.status, 'confirmation-required');
+    assert.equal(initial.initialViolations[0].limit, limit);
+    assert.equal(finalizePerformanceAssessment(initial, confirmation([at]), { compatible: true }).status, 'passed');
+    const repeated = finalizePerformanceAssessment(initial, confirmation([over]), { compatible: true });
+    assert.equal(repeated.status, 'failed');
+    assert.equal(repeated.confirmedViolations[0].limit, limit);
+    assert.equal(finalizePerformanceAssessment(initial, undefined).status, 'incomplete');
+  }
+  assert.equal(assess([result('/', 'mobile', { 'total-blocking-time': 300.001 })], [], false, 'full-experience').status, 'passed');
+});
+
+test('the remaining budgets and relative LCP thresholds are unchanged in both contexts', () => {
+  for (const context of ['pr-controlled', 'full-experience']) {
+    const budgets = performanceBudgets(context);
+    assert.equal(budgets.mobile['largest-contentful-paint'], 3000);
+    assert.equal(budgets.desktop['largest-contentful-paint'], 1500);
+    assert.equal(budgets.mobile['cumulative-layout-shift'], 0.1);
+    assert.equal(budgets.desktop['cumulative-layout-shift'], 0.1);
+    assert.equal(budgets.desktop['total-blocking-time'], 150);
+  }
+  assert.deepEqual(lcpDeteriorationPolicy, { minimumMilliseconds: 500, minimumPercentage: 25 });
+});
+
 test('uses three-run medians and strict profile-specific absolute budget boundaries', () => {
   assert.equal(median([3_001, 2_999, 3_000]), 3_000);
   for (const formFactor of ['mobile', 'desktop']) {
-    for (const [metric, limit] of Object.entries(performanceBudgets[formFactor])) {
+    for (const [metric, limit] of Object.entries(performanceBudgets('pr-controlled')[formFactor])) {
       assert.equal(
         assess([result('/', formFactor, { [metric]: limit })]).status,
         'passed',
@@ -75,12 +106,18 @@ test('isolates analytics execution only in the controlled context', () => {
   );
   assert.deepEqual(analyticsBlockPatterns('pr-controlled'), [
     '*google-analytics.com/*/collect*',
+    '*google-analytics.com/collect*',
+    '*://www.google.com/g/collect*',
+    '*://www.googletagmanager.com/td*',
     '*googletagmanager.com/*',
     '*google-analytics.com/*',
     '*doubleclick.net/*'
   ]);
   assert.deepEqual(analyticsBlockPatterns('full-experience'), [
-    '*google-analytics.com/*/collect*'
+    '*google-analytics.com/*/collect*',
+    '*google-analytics.com/collect*',
+    '*://www.google.com/g/collect*',
+    '*://www.googletagmanager.com/td*'
   ]);
   assert.throws(() => resolveMeasurementContext('unknown'));
 });

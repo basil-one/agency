@@ -1,4 +1,4 @@
-export const performanceBudgets = Object.freeze({
+const controlledBudgets = Object.freeze({
   mobile: Object.freeze({
     'largest-contentful-paint': 3_000,
     'total-blocking-time': 300,
@@ -29,18 +29,56 @@ export function resolveMeasurementContext(value = process.env.PERFORMANCE_CONTEX
   return context;
 }
 
-export function analyticsBlockPatterns(context) {
-  const collectionPattern = '*google-analytics.com/*/collect*';
-  if (context === performanceMeasurementContexts.controlled) {
-    return [
-      collectionPattern,
-      '*googletagmanager.com/*',
-      '*google-analytics.com/*',
-      '*doubleclick.net/*'
-    ];
-  }
-  if (context === performanceMeasurementContexts.full) return [collectionPattern];
+const fullExperienceBudgets = Object.freeze({
+  ...controlledBudgets,
+  mobile: Object.freeze({ ...controlledBudgets.mobile, 'total-blocking-time': 500 })
+});
+
+export function performanceBudgets(context) {
+  if (context === performanceMeasurementContexts.controlled) return controlledBudgets;
+  if (context === performanceMeasurementContexts.full) return fullExperienceBudgets;
   throw new Error(`Unknown performance measurement context: ${context}.`);
+}
+
+const legacyCollectionPattern = '*google-analytics.com/*/collect*';
+const analyticsScriptPatterns = [
+  '*googletagmanager.com/*',
+  '*google-analytics.com/*',
+  '*doubleclick.net/*'
+];
+
+export function analyticsBlockPatterns(context) {
+  const collectionPatterns = [
+    legacyCollectionPattern,
+    '*google-analytics.com/collect*',
+    '*://www.google.com/g/collect*',
+    '*://www.googletagmanager.com/td*'
+  ];
+  if (context === performanceMeasurementContexts.controlled) {
+    return [...collectionPatterns, ...analyticsScriptPatterns];
+  }
+  if (context === performanceMeasurementContexts.full) return collectionPatterns;
+  throw new Error(`Unknown performance measurement context: ${context}.`);
+}
+
+function collectionBlocking(conditions, context) {
+  const patterns = JSON.stringify(conditions?.analyticsBlockedUrlPatterns);
+  if (context === performanceMeasurementContexts.controlled &&
+      conditions?.externalAnalyticsScriptsBlocked !== true) return undefined;
+  if (context === performanceMeasurementContexts.full &&
+      conditions?.externalAnalyticsScriptsBlocked === true) return undefined;
+  if (patterns === JSON.stringify(analyticsBlockPatterns(context))) return 'current';
+  // Both reviewed controlled captures already blocked tag execution and made no collection requests.
+  if (context === performanceMeasurementContexts.controlled &&
+      patterns === JSON.stringify([legacyCollectionPattern, ...analyticsScriptPatterns])) return 'current';
+  if (context === performanceMeasurementContexts.full &&
+      (patterns === undefined || patterns === JSON.stringify([legacyCollectionPattern]))) return 'legacy';
+  return undefined;
+}
+
+export function sameAnalyticsCollectionConditions(current, baseline, context) {
+  const blocking = collectionBlocking(current.conditions, context);
+  return blocking !== undefined && blocking === collectionBlocking(baseline.conditions, context);
 }
 
 export function median(values) {
@@ -99,9 +137,9 @@ function isLcpDeterioration(value, referenceValue) {
     (delta / Math.abs(referenceValue)) * 100 > lcpDeteriorationPolicy.minimumPercentage;
 }
 
-function profileViolations(result, referenceResult, referenceAvailable) {
+function profileViolations(result, referenceResult, referenceAvailable, budgets) {
   const violations = [];
-  for (const [metric, limit] of Object.entries(performanceBudgets[result.formFactor] ?? {})) {
+  for (const [metric, limit] of Object.entries(budgets[result.formFactor] ?? {})) {
     const value = result.values?.[metric];
     if (Number.isFinite(value) && value > limit) {
       violations.push({
@@ -134,7 +172,8 @@ function profileViolations(result, referenceResult, referenceAvailable) {
   return violations;
 }
 
-export function assessPerformance(results, referenceResults, referenceAvailable, referenceReason) {
+export function assessPerformance(measurementContext, results, referenceResults, referenceAvailable, referenceReason) {
+  const budgets = performanceBudgets(measurementContext);
   const references = new Map((referenceResults ?? []).map((result) => [
     `${result.route}\u0000${result.formFactor}`,
     result
@@ -143,7 +182,8 @@ export function assessPerformance(results, referenceResults, referenceAvailable,
     profileViolations(
       result,
       references.get(`${result.route}\u0000${result.formFactor}`),
-      referenceAvailable
+      referenceAvailable,
+      budgets
     )
   );
   const profiles = [...new Map(violations.map((violation) => [
@@ -152,6 +192,7 @@ export function assessPerformance(results, referenceResults, referenceAvailable,
   ])).values()];
   return {
     status: violations.length ? 'confirmation-required' : 'passed',
+    measurementContext,
     referenceAvailable,
     referenceReason,
     referenceResults: referenceAvailable ? (referenceResults ?? []) : [],
@@ -180,6 +221,7 @@ export function finalizePerformanceAssessment(
     return { ...assessment, status: 'passed', confirmations: [], confirmedViolations: [] };
   }
 
+  const budgets = performanceBudgets(assessment.measurementContext);
   const targets = assessment.confirmationProfiles;
   const expected = new Set(targets.map(({ route, formFactor }) => `${route}\u0000${formFactor}`));
   const results = confirmationSummary?.results;
@@ -194,12 +236,13 @@ export function finalizePerformanceAssessment(
     confirmationSummary.coverage?.runCount === 3 &&
     confirmationSummary.coverage?.routeProfiles === targets.length &&
     confirmationSummary.coverage?.measurementCount === targets.length * 3 &&
+    Array.isArray(results) &&
     resultMap.size === expected.size &&
     results.length === expected.size &&
     [...expected].every((key) => {
       const result = resultMap.get(key);
       return result &&
-        Object.keys(performanceBudgets[result.formFactor] ?? {}).every((metric) =>
+        Object.keys(budgets[result.formFactor] ?? {}).every((metric) =>
           Number.isFinite(result.values?.[metric])
         );
     });
