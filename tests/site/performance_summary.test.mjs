@@ -121,6 +121,7 @@ function makeInputs(overrides = {}) {
 test('puts completed informational outcome first and summarizes representative LCP/TBT by page', () => {
   const report = renderPerformanceSummary(makeInputs());
 
+  assert.match(report, /Absolute TBT budgets: mobile \*\*500 ms\*\*, desktop \*\*150 ms\*\*/);
   assert.match(report, /^# Site: Performance Integrity\n\n\*\*Measurement completed — 24\/24 Lighthouse samples; safeguard passed\*\*/);
   assert.match(
     report,
@@ -154,12 +155,16 @@ test('renders controlled context explicitly without implying external analytics 
   summary.conditions.externalAnalyticsScriptsBlocked = true;
   summary.conditions.analyticsBlockedUrlPatterns = [
     '*google-analytics.com/*/collect*',
+    '*google-analytics.com/collect*',
+    '*://www.google.com/g/collect*',
+    '*://www.googletagmanager.com/td*',
     '*googletagmanager.com/*',
     '*google-analytics.com/*',
     '*doubleclick.net/*'
   ];
   const report = renderPerformanceSummary(makeInputs({ summary, measurementContext: 'pr-controlled' }));
 
+  assert.match(report, /Absolute TBT budgets: mobile \*\*300 ms\*\*, desktop \*\*150 ms\*\*/);
   assert.match(report, /Measurement context: \*\*pr-controlled\*\*/);
   assert.match(report, /context: pr-controlled; mobile: Lighthouse default mobile configuration; desktop: Lighthouse desktop preset; external analytics scripts blocked: yes; Analytics URL patterns blocked: .*googletagmanager\.com/);
 });
@@ -219,17 +224,17 @@ test('reports confirmed violations with route, profile, criterion, measurements,
       formFactor: 'mobile',
       criterion: 'absolute',
       metric: 'total-blocking-time',
-      value: 337,
-      limit: 300
+      value: 537,
+      limit: 500
     }],
     confirmations: [{
       route: '/know-your-patterns/',
       formFactor: 'mobile',
       criterion: 'absolute',
       metric: 'total-blocking-time',
-      value: 337,
-      limit: 300,
-      confirmationValue: 321,
+      value: 537,
+      limit: 500,
+      confirmationValue: 521,
       result: 'confirmed'
     }],
     confirmedViolations: []
@@ -237,7 +242,7 @@ test('reports confirmed violations with route, profile, criterion, measurements,
   const report = renderPerformanceSummary(makeInputs({ comparison, jobStatus: 'failure' }));
 
   assert.match(report, /safeguard failed/);
-  assert.match(report, /`\/know-your-patterns\/` \/ mobile: total-blocking-time 337 ms vs 300 ms absolute limit; confirmation 321 ms; confirmed/);
+  assert.match(report, /`\/know-your-patterns\/` \/ mobile: total-blocking-time 537 ms vs 500 ms absolute limit; confirmation 521 ms; confirmed/);
   assert.match(report, /correct the confirmed regression/);
 });
 

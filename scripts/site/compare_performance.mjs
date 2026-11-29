@@ -13,7 +13,8 @@ import {
   assessPerformance,
   finalizePerformanceAssessment,
   performanceMeasurementContexts,
-  resolveMeasurementContext
+  resolveMeasurementContext,
+  sameAnalyticsCollectionConditions
 } from './performance_policy.mjs';
 
 const apiVersion = '2022-11-28';
@@ -490,11 +491,13 @@ function getHistory() {
 }
 
 function buildComparison(current, reference, dailyHistory) {
-  const history = measurementContext(current) === performanceMeasurementContexts.full
+  const context = measurementContext(current);
+  const history = context === performanceMeasurementContexts.full
     ? dailyHistory
     : { status: 'unavailable', reason: 'Rolling history uses full-experience scheduled-main runs.', summaries: [], skipped: [] };
   const compatibleHistory = history.summaries.filter((summary) =>
-    sameMeasurementEnvironment(current, summary)
+    sameMeasurementEnvironment(current, summary) &&
+    sameAnalyticsCollectionConditions(current, summary, context)
   );
   const comparisonHistory = {
     ...history,
@@ -507,7 +510,7 @@ function buildComparison(current, reference, dailyHistory) {
       ? history.reason
       : compatibleHistory.length === historyLimit
         ? undefined
-        : `${compatibleHistory.length} of ${historyLimit} recent successful daily-main summaries match the current environment (Ruby and Node major.minor; other versions exact).`
+        : `${compatibleHistory.length} of ${historyLimit} recent successful daily-main summaries match the current environment and analytics collection blocking (Ruby and Node major.minor; other versions exact).`
   };
   comparisonHistory.summaries = compatibleHistory;
   const rolling = compatibleHistory.length === historyLimit
@@ -516,7 +519,8 @@ function buildComparison(current, reference, dailyHistory) {
   const currentResults = getResults(current);
   const referenceReady = referenceIsReady(reference) ? reference : undefined;
   const readyReference = referenceReady &&
-    sameMeasurementEnvironment(current, referenceReady)
+    sameMeasurementEnvironment(current, referenceReady) &&
+    sameAnalyticsCollectionConditions(current, referenceReady, context)
     ? referenceReady
     : undefined;
   const referenceResults = getResults(readyReference);
@@ -525,9 +529,12 @@ function buildComparison(current, reference, dailyHistory) {
     : referenceReady
       ? measurementContext(current) !== measurementContext(referenceReady)
         ? 'The reviewed fixed reference uses a different measurement context; absolute budgets remain active.'
-        : 'The reviewed fixed reference uses a different tool or runner environment.'
+        : !sameMeasurementEnvironment(current, referenceReady)
+          ? 'The reviewed fixed reference uses a different tool or runner environment.'
+          : 'The reviewed fixed reference uses different analytics collection blocking.'
       : `No reviewed successful main reference is available for the ${measurementContext(current)} context; absolute budgets remain active.`;
   const policy = assessPerformance(
+    context,
     [...currentResults.values()],
     [...referenceResults.values()],
     Boolean(readyReference),
@@ -546,7 +553,9 @@ function buildComparison(current, reference, dailyHistory) {
     : referenceReady
       ? measurementContext(current) !== measurementContext(referenceReady)
         ? 'not comparable; measurement context differs from the versioned reference'
-        : 'not comparable; tool or runner versions differ from the versioned reference'
+        : !sameMeasurementEnvironment(current, referenceReady)
+          ? 'not comparable; tool or runner versions differ from the versioned reference'
+          : 'not comparable; analytics collection blocking differs from the versioned reference'
       : measurementContext(current) === 'pr-controlled'
         ? 'pending review of a complete successful controlled main measurement'
         : 'pending review of a complete successful main measurement';
@@ -691,7 +700,8 @@ async function main() {
     const current = getCurrentSummary(reportDirectory);
     const selectedContext = resolveMeasurementContext();
     const { measurementContext: comparisonContext = performanceMeasurementContexts.full } = comparison ?? {};
-    if (!comparison?.policy || !current || measurementContext(current) !== selectedContext ||
+    if (comparison?.policy?.measurementContext !== selectedContext || !current ||
+        measurementContext(current) !== selectedContext ||
         comparisonContext !== selectedContext) {
       throw new Error('Initial measurement or comparison evidence has incomplete or inconsistent source or context.');
     }

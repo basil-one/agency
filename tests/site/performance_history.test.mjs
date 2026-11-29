@@ -62,7 +62,9 @@ function makeSummary({
       successful: 8,
       medianTransferBytes: 180_000
     }],
-    conditions: { measurementContext },
+    conditions: measurementContext === 'pr-controlled'
+      ? { measurementContext, analyticsBlockedUrlPatterns: analyticsBlockPatterns(measurementContext), externalAnalyticsScriptsBlocked: true }
+      : { measurementContext },
     reviewAssessment,
     results: routes.flatMap((route) =>
       ['mobile', 'desktop'].map((formFactor) => ({
@@ -447,6 +449,32 @@ test('daily history rejects controlled and wrong or missing revision provenance'
     assert.equal(isDailyPerformanceEvidence({ ...summary, source: { ...summary.source, sha } },
       run, 'site-performance-integrity.yml'), false);
   }
+});
+
+test('uses corrected full-experience baselines and preserves the audited controlled reference', () => {
+  const legacy = makeSummary({ lcp: 750 });
+  const full = makeSummary({ measurementContext: 'full-experience' });
+  full.conditions.analyticsBlockedUrlPatterns = analyticsBlockPatterns('full-experience');
+  const comparison = buildComparison(full, legacy, makeHistory([legacy, full])).comparison;
+  assert.equal(comparison.fixedReference.available, false);
+  assert.match(comparison.fixedReference.reason, /different analytics collection blocking/);
+  assert.equal(comparison.history.availableDailySamples, 1);
+  assert.equal(comparison.policy.referenceAvailable, false);
+  assert.equal(buildComparison(full, full, makeHistory([])).comparison.fixedReference.available, true);
+
+  const controlled = makeSummary({ measurementContext: 'pr-controlled', eventName: 'workflow_dispatch' });
+  const reference = structuredClone(controlled);
+  reference.conditions.analyticsBlockedUrlPatterns = [
+    '*google-analytics.com/*/collect*',
+    '*googletagmanager.com/*',
+    '*google-analytics.com/*',
+    '*doubleclick.net/*'
+  ];
+  const reviewed = buildComparison(controlled, reference, makeHistory([])).comparison;
+  assert.equal(reviewed.fixedReference.available, true);
+  assert.equal(reviewed.history.status, 'unavailable');
+  delete reference.conditions.externalAnalyticsScriptsBlocked;
+  assert.equal(buildComparison(controlled, reference, makeHistory([])).comparison.fixedReference.available, false);
 });
 
 test('history loads prior standalone runs and successful performance jobs from orchestrated runs', async () => {

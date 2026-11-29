@@ -9,6 +9,7 @@ For licensing, see `LICENSE.md`.
 ## [Unreleased]
 
 ### Changed
+- Calibrated mobile performance budgets by measurement context and verified blocking of synthetic analytics collection.
 - Verified expected browser coverage and consolidated same-cycle quality reporting.
 
 ## [0.1.1] - 2026-11-28

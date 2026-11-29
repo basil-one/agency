@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isCompleteSummary, measurementContext as summaryMeasurementContext } from './compare_performance.mjs';
-import { performanceMeasurementContexts } from './performance_policy.mjs';
+import { performanceBudgets, performanceMeasurementContexts } from './performance_policy.mjs';
 
 const metrics = [
   ['first-contentful-paint', 'FCP'],
@@ -100,6 +100,8 @@ function baselineLines(comparison) {
       ? 'not comparable; measurement context differs'
       : fixed?.reason?.includes('pr-controlled context')
         ? 'pending controlled reference review; absolute budgets remain active'
+        : fixed?.reason?.includes('different analytics collection blocking')
+          ? 'not comparable; analytics collection blocking differs'
         : fixed?.reason?.includes('different tool')
           ? 'not comparable; tool or runner environment differs'
       : 'pending confirmation and review of a complete successful `main` measurement';
@@ -341,6 +343,10 @@ function renderPerformanceSummary(inputs) {
   if (context) {
     const label = complete ? 'Measurement context' : 'Selected measurement context';
     lines.push(`- ${label}: **${context}**; only same-context references and history are eligible for comparison.`);
+  }
+  if (Object.values(performanceMeasurementContexts).includes(context)) {
+    const { mobile, desktop } = performanceBudgets(context);
+    lines.push(`- Absolute TBT budgets: mobile **${mobile['total-blocking-time']} ms**, desktop **${desktop['total-blocking-time']} ms**.`);
   }
   if (complete) {
     lines.push(`- Coverage: ${summary.coverage.routeCount} generated routes × mobile/desktop × ${summary.coverage.runCount} runs.`);

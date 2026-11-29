@@ -24,7 +24,7 @@ const dimensions = [
 function performanceFinding(violation, confirmed) {
   const { route, formFactor, metric, criterion, value, confirmationValue,
     limit, referenceValue, delta, deltaPercentage } = violation ?? {};
-  if (!validText(route, 240) || !Object.hasOwn(performanceBudgets[formFactor] ?? {}, metric) ||
+  if (!validText(route, 240) || !Object.hasOwn(performanceBudgets(performanceMeasurementContexts.full)[formFactor] ?? {}, metric) ||
       !Number.isFinite(value) || (confirmed && !Number.isFinite(confirmationValue))) return undefined;
 
   const initial = formatPerformanceValue(metric, value);
@@ -82,7 +82,7 @@ function fixedReferenceState(fixed) {
   if (fixed?.available === true) return 'available';
   if (fixed?.available !== false) return 'unknown';
   const reason = typeof fixed.reason === 'string' ? fixed.reason : '';
-  if (/different measurement context|different tool or runner environment|incompatible with the current tool or runner environment/i.test(reason)) return 'incompatible';
+  if (/different analytics collection blocking|different measurement context|different tool or runner environment|incompatible with the current tool or runner environment/i.test(reason)) return 'incompatible';
   if (/no (?:versioned successful|(?:complete )?reviewed successful) main reference/i.test(reason)) return 'pending';
   return 'unavailable';
 }

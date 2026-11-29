@@ -201,9 +201,23 @@ function loadMetric(report, key) {
   return value;
 }
 
-export function assertLighthouseBlockPatterns(report, blockedUrlPatterns, route) {
+export function assertLighthouseAnalyticsEvidence(report, blockedUrlPatterns, route) {
   if (JSON.stringify(report.configSettings?.blockedUrlPatterns) !== JSON.stringify(blockedUrlPatterns)) {
     throw new Error(`Lighthouse report for ${route} has unexpected analytics block settings.`);
+  }
+  const requests = report.audits?.['network-requests']?.details?.items;
+  if (!Array.isArray(requests) || requests.length === 0) {
+    throw new Error(`Lighthouse report for ${route} is missing network request evidence.`);
+  }
+  for (const request of requests) {
+    const { hostname, pathname } = new URL(request.url);
+    const analyticsDomain = hostname === 'google-analytics.com' || hostname.endsWith('.google-analytics.com');
+    const collection = (analyticsDomain && /\/collect/.test(pathname)) ||
+      (hostname === 'www.google.com' && pathname.startsWith('/g/collect')) ||
+      (hostname === 'www.googletagmanager.com' && pathname.startsWith('/td'));
+    if (collection && (request.statusCode !== -1 || request.transferSize !== 0 || request.finished !== true)) {
+      throw new Error(`Lighthouse report for ${route} could not verify blocking of ${hostname}${pathname}.`);
+    }
   }
 }
 
@@ -344,7 +358,7 @@ async function main() {
         if (report.lighthouseVersion === undefined) {
           throw new Error(`Lighthouse report for ${route} did not include its version.`);
         }
-        assertLighthouseBlockPatterns(report, blockedUrlPatterns, route);
+        assertLighthouseAnalyticsEvidence(report, blockedUrlPatterns, route);
         if (run === 1) {
           recordLoadedAssets(report, origin, loadedAssets);
           recordExternalScriptObservations(report, origin, externalScriptObservations);
