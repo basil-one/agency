@@ -8,6 +8,8 @@ For licensing, see `LICENSE.md`.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-11-29
+
 ### Changed
 - Calibrated mobile performance budgets by measurement context and verified blocking of synthetic analytics collection.
 - Verified expected browser coverage and consolidated same-cycle quality reporting.
@@ -32,6 +34,7 @@ For licensing, see `LICENSE.md`.
 - Organized workflows, supporting scripts, and tests around consistent ownership boundaries.
 - Simplified quality automation and reporting while preserving substantive safeguards.
 
-[Unreleased]: https://github.com/basil-one/agency/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/basil-one/agency/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/basil-one/agency/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/basil-one/agency/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/basil-one/agency/releases/tag/v0.1.0
