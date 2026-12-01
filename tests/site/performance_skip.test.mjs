@@ -220,3 +220,23 @@ test('scheduled and manual runs always perform the full baseline', () => {
     assert.match(result.reason, /always perform the full baseline/);
   }
 });
+
+test('skips ordinary external media hyperlinks in added and edited reflections', () => {
+  const path = '_reflections/editorial-links.md';
+  const body = "[Reference 1](https://static1.squarespace.com/static/66b622f49a9c4b791061dd7f/t/6751d0c2ec209b01671bf2b9/1733415108558/FEBI%2BTechnical%2BManual%2B2024.pdf)\n\n[Reference 2](https://www.youtube.com/watch?v=9eQm7qth7xM)";
+  const head = { [path]: reflection('editorial-links', body) };
+  assert.equal(scenario({ head }).skip, true);
+  assert.equal(scenario({ base: { [path]: reflection('editorial-links') }, head }).skip, true);
+});
+
+test('retains full measurement for embedded media even alongside ordinary links', () => {
+  const path = '_reflections/editorial-links.md';
+  for (const body of [
+    '![external image](https://example.test/photo.png)',
+    '<iframe src="https://www.youtube.com/embed/example"></iframe>',
+    '[Video](https://www.youtube.com/watch?v=example) ![image](https://example.test/photo.png)',
+    '[Video](https://www.youtube.com/watch?v=example) {{ site.title }}'
+  ]) {
+    assert.equal(scenario({ head: { [path]: reflection('editorial-links', body) } }).skip, false, body);
+  }
+});

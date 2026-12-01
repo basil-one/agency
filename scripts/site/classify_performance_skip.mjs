@@ -7,6 +7,7 @@ const maxFileSize = 1_000_000;
 const editorialFields = new Set(['title', 'description', 'subtitle']);
 const mediaReference = /\.(?:avif|bmp|gif|jpe?g|png|svg|webp|mp4|webm|mov|mp3|wav|ogg|pdf|css|m?js)(?:[?#)\s]|$)/i;
 const markdownImage = /!\s*\[[^\]]*\](?:\s*(?:\([^)]*\)|\[[^\]]*\]))?/;
+const externalNavigationLink = /\[[^\]\[\r\n]+\]\(https?:\/\/[^\s()<>]+\)/gi;
 const embeddedMedia = /\b(?:youtube(?:-nocookie)?\.com|youtu\.be|vimeo\.com|soundcloud\.com)\b/i;
 const markup = /<\s*\/?\s*[a-z][^>]*>|<!--|--!?>|{%|{{|}}|%}/i;
 
@@ -165,13 +166,15 @@ function classifyFile(file, baseSha, headSha, cwd) {
   ], cwd);
   const changes = changedLines(patch);
   for (const change of changes) {
+    // Plain external Markdown links navigate on click; they do not load media into the page.
+    const navigationFreeLine = change.line.replace(externalNavigationLink, '');
     if (
       markup.test(change.line) ||
       markdownImage.test(change.line) ||
       changesImageReference(change, oldLines, newLines) ||
-      mediaReference.test(change.line) ||
-      /\/assets\//i.test(change.line) ||
-      embeddedMedia.test(change.line)
+      mediaReference.test(navigationFreeLine) ||
+      /\/assets\//i.test(navigationFreeLine) ||
+      embeddedMedia.test(navigationFreeLine)
     ) {
       return 'changed content includes HTML, Liquid, media, or an embed';
     }
