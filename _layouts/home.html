@@ -19,6 +19,25 @@ layout: default
   {% for paragraph in data.moment.paragraphs %}
     <p>{{ paragraph }}</p>
   {% endfor %}
+  {% if data.moment.testimonial %}
+    {% assign testimonial = data.moment.testimonial %}
+    <div class="coaching-testimonial">
+      <figure>
+        <blockquote>
+          <p>“{{ testimonial.excerpt | escape }}”</p>
+        </blockquote>
+        <figcaption>{{ testimonial.attribution | escape }}</figcaption>
+      </figure>
+      <details>
+        <summary>{{ testimonial.disclosure_label | escape }}</summary>
+        <blockquote>
+          {% for excerpt in testimonial.further_excerpts %}
+            <p>“{{ excerpt | escape }}”</p>
+          {% endfor %}
+        </blockquote>
+      </details>
+    </div>
+  {% endif %}
 </section>
 
 <section id="work-together">

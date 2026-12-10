@@ -140,6 +140,32 @@ test('the reflections index shows publication dates and sorts by publication, no
   }
 });
 
+test('the coaching testimonial offers optional depth before the pathways', async ({ page }) => {
+  await openRoute(page, '/');
+  const testimonial = page.locator('#moment .coaching-testimonial');
+  const disclosure = testimonial.locator('details');
+  const summary = disclosure.locator('summary');
+  const furtherExcerpts = disclosure.locator('blockquote');
+
+  await expect(testimonial.locator('figure blockquote')).toContainText('key moments of exploratory dialogue');
+  await expect(testimonial.locator('figcaption')).toHaveText('Peter · Operations Manager');
+  await expect(summary).toHaveText('More on the coaching experience');
+  await expect(furtherExcerpts).toBeHidden();
+  await expect(page.locator('#moment + #work-together')).toBeVisible();
+
+  await summary.focus();
+  await page.keyboard.press('Enter');
+  await expect(furtherExcerpts).toBeVisible();
+  await expect(furtherExcerpts).toContainText('awareness gains altitude');
+  await expect(furtherExcerpts).toContainText('equal empowerment and authorship');
+  await page.keyboard.press('Enter');
+  await expect(furtherExcerpts).toBeHidden();
+  await summary.click();
+  await expect(furtherExcerpts).toBeVisible();
+  await summary.click();
+  await expect(furtherExcerpts).toBeHidden();
+});
+
 test('primary navigation reaches the local reflections page', async ({ page }) => {
   await page.goto('/');
 
