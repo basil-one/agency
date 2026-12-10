@@ -22,10 +22,12 @@ moment:
       reactions shaping your response so you can see what else is possible.
 
   testimonial:
+    introduction: "Here's how one client describes the experience:"
     excerpt: >-
       Michael has a talent for seizing on the key moments of exploratory dialogue: knowing just when to dig deeper on a detail you've always taken for granted, or ask a seemingly benign question that eventually flips your interpretation of a situation.
     attribution: Peter · Operations Manager
-    disclosure_label: More on the coaching experience
+    disclosure_label: Read more
+    collapse_label: Read less
     further_excerpts:
       - >-
         The result is that your state of awareness gains altitude, rapidly. For yourself, you grow a stronger sense of metacognitive awareness, realizing what forces are typically asserting themselves prominently in your instincts and reactions. For your environment, you begin disentangling and demystifying the dynamics coming together to drive complex scenarios.

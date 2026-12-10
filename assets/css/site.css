@@ -247,31 +247,64 @@ a:hover {
 /* Client perspective */
 
 .coaching-testimonial {
-  margin: 28px 0 0;
+  margin: 18px 0 0;
   padding-left: 20px;
   border-left: 2px solid var(--accent-muted);
 }
 
-.coaching-testimonial figure,
 .coaching-testimonial blockquote {
   margin: 0;
-}
-
-.coaching-testimonial blockquote {
+  font-size: 17px;
   font-style: italic;
 }
 
-.coaching-testimonial figcaption {
-  color: #5b5b5b;
-  font-size: 15px;
-  margin-bottom: 8px;
-}
-
 .coaching-testimonial summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
   color: var(--accent-muted);
   cursor: pointer;
   font-size: 15px;
+  list-style: none;
+}
+
+.coaching-testimonial summary::-webkit-details-marker {
+  display: none;
+}
+
+.testimonial-attribution {
+  color: #5b5b5b;
+}
+
+.testimonial-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
   font-weight: 600;
+}
+
+.testimonial-control::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.coaching-testimonial details[open] .testimonial-control::after {
+  transform: rotate(225deg);
+}
+
+.testimonial-read-less,
+.coaching-testimonial details[open] .testimonial-read-more {
+  display: none;
+}
+
+.coaching-testimonial details[open] .testimonial-read-less {
+  display: inline;
 }
 
 .coaching-testimonial details[open] summary {
