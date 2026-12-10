@@ -21,15 +21,19 @@ layout: default
   {% endfor %}
   {% if data.moment.testimonial %}
     {% assign testimonial = data.moment.testimonial %}
+    <p>{{ testimonial.introduction | escape }}</p>
     <div class="coaching-testimonial">
-      <figure>
-        <blockquote>
-          <p>“{{ testimonial.excerpt | escape }}”</p>
-        </blockquote>
-        <figcaption>{{ testimonial.attribution | escape }}</figcaption>
-      </figure>
+      <blockquote>
+        <p>“{{ testimonial.excerpt | escape }}”</p>
+      </blockquote>
       <details>
-        <summary>{{ testimonial.disclosure_label | escape }}</summary>
+        <summary>
+          <span class="testimonial-attribution">{{ testimonial.attribution | escape }}</span>
+          <span class="testimonial-control">
+            <span class="testimonial-read-more">{{ testimonial.disclosure_label | escape }}</span>
+            <span class="testimonial-read-less">{{ testimonial.collapse_label | escape }}</span>
+          </span>
+        </summary>
         <blockquote>
           {% for excerpt in testimonial.further_excerpts %}
             <p>“{{ excerpt | escape }}”</p>

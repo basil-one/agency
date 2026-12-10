@@ -147,15 +147,20 @@ test('the coaching testimonial offers optional depth before the pathways', async
   const summary = disclosure.locator('summary');
   const furtherExcerpts = disclosure.locator('blockquote');
 
-  await expect(testimonial.locator('figure blockquote')).toContainText('key moments of exploratory dialogue');
-  await expect(testimonial.locator('figcaption')).toHaveText('Peter · Operations Manager');
-  await expect(summary).toHaveText('More on the coaching experience');
+  await expect(page.locator('#moment > p').last()).toHaveText("Here's how one client describes the experience:");
+  await expect(testimonial.locator(':scope > blockquote')).toContainText('key moments of exploratory dialogue');
+  const attribution = summary.locator('.testimonial-attribution');
+  const control = summary.locator('.testimonial-control');
+  await expect(attribution).toHaveText('Peter · Operations Manager');
+  await expect(summary).toHaveAccessibleName('Peter · Operations Manager Read more');
+  await expect(testimonial.locator(':scope > blockquote')).toHaveCSS('font-size', '17px');
   await expect(furtherExcerpts).toBeHidden();
   await expect(page.locator('#moment + #work-together')).toBeVisible();
 
   await summary.focus();
   await page.keyboard.press('Enter');
   await expect(furtherExcerpts).toBeVisible();
+  await expect(summary).toHaveAccessibleName('Peter · Operations Manager Read less');
   await expect(furtherExcerpts).toContainText('awareness gains altitude');
   await expect(furtherExcerpts).toContainText('equal empowerment and authorship');
   await page.keyboard.press('Enter');
@@ -164,6 +169,21 @@ test('the coaching testimonial offers optional depth before the pathways', async
   await expect(furtherExcerpts).toBeVisible();
   await summary.click();
   await expect(furtherExcerpts).toBeHidden();
+  await expect(summary).toHaveAccessibleName('Peter · Operations Manager Read more');
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const wideAttribution = await attribution.boundingBox();
+  const wideControl = await control.boundingBox();
+  expect(wideControl.x).toBeGreaterThan(wideAttribution.x + wideAttribution.width);
+  expect(Math.abs(wideControl.y - wideAttribution.y)).toBeLessThan(5);
+
+  await page.setViewportSize({ width: 320, height: 800 });
+  const narrowSummary = await summary.boundingBox();
+  const narrowControl = await control.boundingBox();
+  expect(narrowControl.x + narrowControl.width).toBeLessThanOrEqual(narrowSummary.x + narrowSummary.width + 1);
+  await summary.click();
+  await expect(furtherExcerpts).toBeVisible();
+  await expect(summary).toHaveAccessibleName('Peter · Operations Manager Read less');
 });
 
 test('primary navigation reaches the local reflections page', async ({ page }) => {
