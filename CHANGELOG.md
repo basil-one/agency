@@ -8,6 +8,9 @@ For licensing, see `LICENSE.md`.
 
 ## [Unreleased]
 
+### Added
+- Added an expandable client perspective to the homepage coaching introduction.
+
 ## [0.1.2] - 2026-11-29
 
 ### Changed

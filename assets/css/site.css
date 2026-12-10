@@ -244,6 +244,44 @@ a:hover {
   text-decoration-thickness: 2px;
 }
 
+/* Client perspective */
+
+.coaching-testimonial {
+  margin: 28px 0 0;
+  padding-left: 20px;
+  border-left: 2px solid var(--accent-muted);
+}
+
+.coaching-testimonial figure,
+.coaching-testimonial blockquote {
+  margin: 0;
+}
+
+.coaching-testimonial blockquote {
+  font-style: italic;
+}
+
+.coaching-testimonial figcaption {
+  color: #5b5b5b;
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+
+.coaching-testimonial summary {
+  color: var(--accent-muted);
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.coaching-testimonial details[open] summary {
+  margin-bottom: 16px;
+}
+
+.coaching-testimonial details p:last-child {
+  margin-bottom: 0;
+}
+
 /* Coaching pathways */
 
 .pathway + .pathway {
