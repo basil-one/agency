@@ -16,7 +16,7 @@ Production helpers live under `scripts/{common,site,orchestration}/`; automated 
 
 ## Reflection dates
 
-Set `published` to the original publication date. Include `revised` only when a reflection is revised on a later date than its publication date; omit it for same-day edits.
+Every reflection declares both `published` and `revised`. Set `published` to the original publication date and `revised` to `null` unless the reflection has been revised on a later date. A non-null `revised` date must be strictly later than `published`. Same-day refinements are part of the original publication.
 
 ## Workflow conventions
 
