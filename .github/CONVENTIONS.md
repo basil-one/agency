@@ -14,6 +14,10 @@ Use workflow filenames as capability IDs. A workflow with one substantive job us
 
 Production helpers live under `scripts/{common,site,orchestration}/`; automated tests live under matching `tests/` domains. Browser test support stays under `tests/site/browser/`, while production route discovery and matrices live in `scripts/site/`.
 
+## Reflection dates
+
+Set `published` to the original publication date. Include `revised` only when a reflection is revised on a later date than its publication date; omit it for same-day edits.
+
 ## Workflow conventions
 
 Make the checked-out revision and task context clear; prepare only the needed environment; generate artifacts when required; run the check and focused tests; preserve named evidence; summarize passed, advisory, failed, incomplete, unknown, and skipped outcomes without inferring success from missing evidence.
