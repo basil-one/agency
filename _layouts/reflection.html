@@ -26,7 +26,6 @@ layout: default
     {% assign audio_url = page.audio.path | relative_url %}
     <p class="reflection-audio">
       <a href="{{ audio_url | escape }}" aria-label="{{ page.audio.credit | escape }} (listen, {{ page.audio.duration | escape }})">{{ page.audio.credit | escape }}</a>
-      (<a href="{{ audio_url | escape }}" download aria-label="download musical interpretation">download</a>)
     </p>
   {% endif %}
 </section>

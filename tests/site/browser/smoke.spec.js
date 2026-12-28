@@ -119,11 +119,13 @@ test('the musical interpretation is in the reflection introduction, before the p
   await expect(hero).toHaveCSS('border-bottom-width', '1px');
   const invitation = hero.locator('.reflection-audio');
   await expect(invitation).toBeVisible();
-  await expect(invitation).toHaveText('Musical interpretation by a friend (download)');
-  await expect(invitation.getByRole('link', { name: 'Musical interpretation by a friend (listen, 2:30)' })).toHaveAttribute('href', audioPath);
-  const download = invitation.getByRole('link', { name: 'download musical interpretation' });
-  await expect(download).toHaveAttribute('href', audioPath);
-  await expect(download).toHaveAttribute('download', '');
+  await expect(invitation).toHaveText('Musical interpretation by a friend');
+  await expect(invitation.getByRole('link')).toHaveCount(1);
+  const listen = invitation.getByRole('link', { name: 'Musical interpretation by a friend (listen, 2:30)' });
+  await expect(listen).toHaveAttribute('href', audioPath);
+  expect(await listen.getAttribute('download')).toBeNull();
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await listen.evaluate((link) => link.getClientRects().length)).toBe(1);
   await expect(page.locator('#hero + #reflection > p').first()).toContainText('Two given names I did not choose:');
   await expect(page.locator('#reflection .reflection-audio')).toHaveCount(0);
 
