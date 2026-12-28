@@ -109,6 +109,26 @@ test('reflection details label publication and conditional revision dates and re
   }
 });
 
+test('the musical interpretation is in the reflection introduction, before the poem', async ({ page }) => {
+  const poemRoute = '/reflections/the-name-and-the-wave/';
+  const audioPath = '/assets/audio/2026.12.27-the-name-and-the-wave.m4a';
+  await openRoute(page, poemRoute);
+  const invitation = page.locator('#hero .reflection-audio');
+  await expect(invitation).toBeVisible();
+  await expect(invitation).toContainText('Musical interpretation by a friend.');
+  await expect(invitation.getByRole('link', { name: 'Listen (2:30)' })).toHaveAttribute('href', audioPath);
+  const download = invitation.getByRole('link', { name: 'Download' });
+  await expect(download).toHaveAttribute('href', audioPath);
+  await expect(download).toHaveAttribute('download', '');
+  await expect(page.locator('#hero + #reflection > p').first()).toContainText('Two given names I did not choose:');
+  await expect(page.locator('#reflection .reflection-audio')).toHaveCount(0);
+
+  const otherReflection = reflections.find(({ route }) => route !== poemRoute);
+  expect(otherReflection).toBeDefined();
+  await openRoute(page, otherReflection.route);
+  await expect(page.locator('#hero .reflection-audio')).toHaveCount(0);
+});
+
 test('the reflections index shows publication dates and sorts by publication, not revision date', async ({ page }) => {
   const olderWithLaterRevision = reflections.find((reflection) =>
     reflection.revisedAt !== null &&
