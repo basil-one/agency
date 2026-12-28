@@ -122,7 +122,7 @@ test('the musical interpretation is in the reflection introduction, before the p
   await expect(hero).toHaveCSS('border-bottom-width', '1px');
   const invitation = hero.locator('.reflection-audio');
   await expect(invitation).toBeVisible();
-  await expect(invitation).toHaveText('🎶 Music by a friend · Cut 1 · Cut 2');
+  await expect(invitation).toHaveText('🎶 Interpretation by a friend · Cut 1 · Cut 2');
   await expect(invitation.getByRole('link')).toHaveCount(2);
   await page.setViewportSize({ width: 375, height: 800 });
   expect(await invitation.evaluate((element) =>
