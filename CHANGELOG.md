@@ -9,6 +9,7 @@ For licensing, see `LICENSE.md`.
 ## [Unreleased]
 
 ### Added
+- Added a rough-cut audio recording of The Name and the Wave.
 - Added an expandable client perspective to the homepage coaching introduction.
 
 ## [0.1.2] - 2026-11-29
