@@ -171,12 +171,13 @@ h1 {
   margin-bottom: 40px;
 }
 
-.reflection-audio {
-  margin-top: 32px;
+.reflection-hero {
+  margin-bottom: 48px;
 }
 
-.reflection-audio p:first-child {
-  margin-bottom: 4px;
+.reflection-audio {
+  margin-top: 32px;
+  font-size: 16px;
 }
 
 /* Section headers */
