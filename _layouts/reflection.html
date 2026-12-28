@@ -24,11 +24,11 @@ layout: default
 
   {% if page.audio.cuts %}
     <p class="reflection-audio">
-      <span aria-hidden="true">🎶</span> <span>{{ page.audio.invitation | escape }}</span> &middot;
-      {% for cut in page.audio.cuts %}
-        {% assign audio_url = cut.path | relative_url %}
-        <a href="{{ audio_url | escape }}" aria-label="{{ cut.label | escape }} ({{ cut.duration | escape }}) — {{ page.audio.credit | escape }}, listen">{{ cut.label | escape }}</a>{% unless forloop.last %} &middot; {% endunless %}
-      {% endfor %}
+      <span aria-hidden="true">🎶</span>&thinsp;<span>{{ page.audio.invitation | escape }}</span>
+      {%- for cut in page.audio.cuts -%}
+        {%- assign audio_url = cut.path | relative_url -%}
+        &thinsp;&middot;&thinsp;<a href="{{ audio_url | escape }}" aria-label="{{ cut.label | escape }} ({{ cut.duration | escape }}) — {{ page.audio.credit | escape }}, listen">{{ cut.label | escape }}</a>
+      {%- endfor %}
     </p>
   {% endif %}
 </section>
