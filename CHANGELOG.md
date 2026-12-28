@@ -9,7 +9,7 @@ For licensing, see `LICENSE.md`.
 ## [Unreleased]
 
 ### Added
-- Added a musical interpretation of The Name and the Wave for listening and download.
+- Added two cuts of a musical interpretation of The Name and the Wave for listening and download.
 - Added an expandable client perspective to the homepage coaching introduction.
 
 ## [0.1.2] - 2026-11-29
