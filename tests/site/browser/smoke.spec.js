@@ -113,7 +113,11 @@ test('the musical interpretation is in the reflection introduction, before the p
   const poemRoute = '/reflections/the-name-and-the-wave/';
   const audioPath = '/assets/audio/2026.12.27-the-name-and-the-wave.m4a';
   await openRoute(page, poemRoute);
-  const invitation = page.locator('#hero .reflection-audio');
+  const hero = page.locator('#hero');
+  await expect(hero).toHaveCSS('margin-bottom', '48px');
+  await expect(hero).toHaveCSS('padding-bottom', '32px');
+  await expect(hero).toHaveCSS('border-bottom-width', '1px');
+  const invitation = hero.locator('.reflection-audio');
   await expect(invitation).toBeVisible();
   await expect(invitation).toHaveText('Musical interpretation by a friend (download)');
   await expect(invitation.getByRole('link', { name: 'Musical interpretation by a friend (listen, 2:30)' })).toHaveAttribute('href', audioPath);
@@ -126,7 +130,10 @@ test('the musical interpretation is in the reflection introduction, before the p
   const otherReflection = reflections.find(({ route }) => route !== poemRoute);
   expect(otherReflection).toBeDefined();
   await openRoute(page, otherReflection.route);
-  await expect(page.locator('#hero .reflection-audio')).toHaveCount(0);
+  await expect(hero).toHaveCSS('margin-bottom', '48px');
+  await expect(hero).toHaveCSS('padding-bottom', '32px');
+  await expect(hero).toHaveCSS('border-bottom-width', '1px');
+  await expect(hero.locator('.reflection-audio')).toHaveCount(0);
 });
 
 test('the reflections index shows publication dates and sorts by publication, not revision date', async ({ page }) => {
