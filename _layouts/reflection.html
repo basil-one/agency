@@ -22,10 +22,13 @@ layout: default
     <p><em>{{ page.subtitle }}</em></p>
   {% endif %}
 
-  {% if page.audio.path %}
-    {% assign audio_url = page.audio.path | relative_url %}
+  {% if page.audio.cuts %}
     <p class="reflection-audio">
-      <a href="{{ audio_url | escape }}" aria-label="{{ page.audio.credit | escape }} (listen, {{ page.audio.duration | escape }})">{{ page.audio.credit | escape }}</a>
+      <span>{{ page.audio.credit | escape }}</span><br>
+      {% for cut in page.audio.cuts %}
+        {% assign audio_url = cut.path | relative_url %}
+        <a href="{{ audio_url | escape }}" aria-label="{{ cut.label | escape }} ({{ cut.duration | escape }}) — {{ page.audio.credit | escape }}, listen">{{ cut.label | escape }} ({{ cut.duration | escape }})</a>{% unless forloop.last %} &middot; {% endunless %}
+      {% endfor %}
     </p>
   {% endif %}
 </section>

@@ -111,7 +111,10 @@ test('reflection details label publication and conditional revision dates and re
 
 test('the musical interpretation is in the reflection introduction, before the poem', async ({ page }) => {
   const poemRoute = '/reflections/the-name-and-the-wave/';
-  const audioPath = '/assets/audio/2026.12.27-the-name-and-the-wave.m4a';
+  const cuts = [
+    { label: 'Cut 1 (2:30)', path: '/assets/audio/2026.12.27-the-name-and-the-wave.m4a' },
+    { label: 'Cut 2 (2:41)', path: '/assets/audio/2026.12.28-the-name-and-the-wave.m4a' }
+  ];
   await openRoute(page, poemRoute);
   const hero = page.locator('#hero');
   await expect(hero).toHaveCSS('margin-bottom', '48px');
@@ -119,13 +122,19 @@ test('the musical interpretation is in the reflection introduction, before the p
   await expect(hero).toHaveCSS('border-bottom-width', '1px');
   const invitation = hero.locator('.reflection-audio');
   await expect(invitation).toBeVisible();
-  await expect(invitation).toHaveText('Musical interpretation by a friend');
-  await expect(invitation.getByRole('link')).toHaveCount(1);
-  const listen = invitation.getByRole('link', { name: 'Musical interpretation by a friend (listen, 2:30)' });
-  await expect(listen).toHaveAttribute('href', audioPath);
-  expect(await listen.getAttribute('download')).toBeNull();
+  await expect(invitation.locator('span')).toHaveText('Musical interpretation by a friend');
+  await expect(invitation.getByRole('link')).toHaveCount(2);
   await page.setViewportSize({ width: 375, height: 800 });
-  expect(await listen.evaluate((link) => link.getClientRects().length)).toBe(1);
+  expect(await invitation.locator('span').evaluate((credit) => credit.getClientRects().length)).toBe(1);
+  for (const cut of cuts) {
+    const listen = invitation.getByRole('link', { name: cut.label + ' — Musical interpretation by a friend, listen' });
+    await expect(listen).toHaveAttribute('href', cut.path);
+    expect(await listen.getAttribute('download')).toBeNull();
+    expect(await listen.evaluate((link) => link.getClientRects().length)).toBe(1);
+    const response = await page.request.get(cut.path);
+    expect(response.ok()).toBe(true);
+    expect((await response.body()).length).toBeGreaterThan(0);
+  }
   await expect(page.locator('#hero + #reflection > p').first()).toContainText('Two given names I did not choose:');
   await expect(page.locator('#reflection .reflection-audio')).toHaveCount(0);
 
