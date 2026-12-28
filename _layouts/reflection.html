@@ -24,10 +24,10 @@ layout: default
 
   {% if page.audio.path %}
     {% assign audio_url = page.audio.path | relative_url %}
-    <div class="reflection-audio">
-      <p>{{ page.audio.credit | escape }}</p>
-      <p><a href="{{ audio_url | escape }}">Listen ({{ page.audio.duration | escape }})</a> &middot; <a href="{{ audio_url | escape }}" download>Download</a></p>
-    </div>
+    <p class="reflection-audio">
+      <a href="{{ audio_url | escape }}" aria-label="{{ page.audio.credit | escape }} (listen, {{ page.audio.duration | escape }})">{{ page.audio.credit | escape }}</a>
+      (<a href="{{ audio_url | escape }}" download aria-label="download musical interpretation">download</a>)
+    </p>
   {% endif %}
 </section>
 

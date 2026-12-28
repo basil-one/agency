@@ -115,9 +115,9 @@ test('the musical interpretation is in the reflection introduction, before the p
   await openRoute(page, poemRoute);
   const invitation = page.locator('#hero .reflection-audio');
   await expect(invitation).toBeVisible();
-  await expect(invitation).toContainText('Musical interpretation by a friend.');
-  await expect(invitation.getByRole('link', { name: 'Listen (2:30)' })).toHaveAttribute('href', audioPath);
-  const download = invitation.getByRole('link', { name: 'Download' });
+  await expect(invitation).toHaveText('Musical interpretation by a friend (download)');
+  await expect(invitation.getByRole('link', { name: 'Musical interpretation by a friend (listen, 2:30)' })).toHaveAttribute('href', audioPath);
+  const download = invitation.getByRole('link', { name: 'download musical interpretation' });
   await expect(download).toHaveAttribute('href', audioPath);
   await expect(download).toHaveAttribute('download', '');
   await expect(page.locator('#hero + #reflection > p').first()).toContainText('Two given names I did not choose:');
