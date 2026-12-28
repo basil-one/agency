@@ -112,8 +112,8 @@ test('reflection details label publication and conditional revision dates and re
 test('the musical interpretation is in the reflection introduction, before the poem', async ({ page }) => {
   const poemRoute = '/reflections/the-name-and-the-wave/';
   const cuts = [
-    { label: 'Cut 1 (2:30)', path: '/assets/audio/2026.12.27-the-name-and-the-wave.m4a' },
-    { label: 'Cut 2 (2:41)', path: '/assets/audio/2026.12.28-the-name-and-the-wave.m4a' }
+    { label: 'Cut 1', duration: '2:30', path: '/assets/audio/2026.12.27-the-name-and-the-wave-cut-1.m4a' },
+    { label: 'Cut 2', duration: '2:41', path: '/assets/audio/2026.12.27-the-name-and-the-wave-cut-2.m4a' }
   ];
   await openRoute(page, poemRoute);
   const hero = page.locator('#hero');
@@ -122,12 +122,14 @@ test('the musical interpretation is in the reflection introduction, before the p
   await expect(hero).toHaveCSS('border-bottom-width', '1px');
   const invitation = hero.locator('.reflection-audio');
   await expect(invitation).toBeVisible();
-  await expect(invitation.locator('span')).toHaveText('Musical interpretation by a friend');
+  await expect(invitation).toHaveText('🎶 Music by a friend · Cut 1 · Cut 2');
   await expect(invitation.getByRole('link')).toHaveCount(2);
   await page.setViewportSize({ width: 375, height: 800 });
-  expect(await invitation.locator('span').evaluate((credit) => credit.getClientRects().length)).toBe(1);
+  expect(await invitation.evaluate((element) =>
+    element.getBoundingClientRect().height <= parseFloat(getComputedStyle(element).lineHeight) + 1
+  )).toBe(true);
   for (const cut of cuts) {
-    const listen = invitation.getByRole('link', { name: cut.label + ' — Musical interpretation by a friend, listen' });
+    const listen = invitation.getByRole('link', { name: cut.label + ' (' + cut.duration + ') — Musical interpretation by a friend, listen' });
     await expect(listen).toHaveAttribute('href', cut.path);
     expect(await listen.getAttribute('download')).toBeNull();
     expect(await listen.evaluate((link) => link.getClientRects().length)).toBe(1);
