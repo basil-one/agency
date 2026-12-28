@@ -171,6 +171,14 @@ h1 {
   margin-bottom: 40px;
 }
 
+.reflection-audio {
+  margin-top: 32px;
+}
+
+.reflection-audio p:first-child {
+  margin-bottom: 4px;
+}
+
 /* Section headers */
 
 section > h2 {
